@@ -109,8 +109,54 @@ assert allocation.is_valid(network)
 `PassengerAllocation` also reports the unserved passengers per pair, the total travel time and
 the passengers per number of connections: the numbers the fitness function will be built on.
 
-> 🚧 The chromosome encoding, fitness function and genetic operators will be described here
-> as they are implemented.
+### Chromosome encoding
+
+A **chromosome** is one candidate daily plan. It has **one gene per aircraft** (400 by
+default), and each gene is a `Route`: the airport where the aircraft starts the day plus a list
+of `Leg(destination, wait)` instructions, "fly to `destination` after waiting `wait` extra
+hours on the ground". Departure times are not stored; a **decoder** derives them by walking
+the space-time graph:
+
+1. the aircraft is ready at its start airport at 06:00;
+2. each leg takes off at *ready + wait* and lands after the `TAB_TV` flight time;
+3. the aircraft is ready again 60 min (`min_turnaround`) after landing.
+
+A leg to the airport the aircraft is already at, or one that would take off after 21:00, is
+simply not expressed (an *intron*). As a result **every chromosome decodes to a valid
+`DailyPlan`**, so crossover and mutation can recombine genes freely without repair steps or
+penalties for infeasible plans.
+
+```python
+from flight_planning import Chromosome, Leg, Route
+
+chromosome = Chromosome((Route("MA", (Leg("BE"), Leg("SA", wait=1))), Route("SP")))
+print(chromosome.describe(graph, aircraft=range(2)))
+# A001: MA > BE > SA+1h
+#       -> MA>>BE 06:00, BE>>SA 10:00
+# A002: SP
+#       -> stays on the ground
+plan = chromosome.decode(graph)  # DailyPlan, ready for allocate_passengers()
+```
+
+### Initial population
+
+`initial_population(graph, size, rng)` draws the first generation with two `RouteSampler`s.
+Each route keeps receiving legs until the day is full, with a 25 % chance of waiting 1–3 extra
+hours before a leg:
+
+- **demand-guided** (half of the population by default): start airports and destinations are
+  drawn in proportion to `TAB_OD`, so busy routes such as SP–RJ get more flights;
+- **uniform** (the other half): every airport is equally likely, which keeps diversity.
+
+On ten 400-aircraft individuals per sampler (seed 1):
+
+| Sampler | Passengers served | Flights | Seat occupancy | Mean travel time |
+| --- | ---: | ---: | ---: | ---: |
+| uniform | 204,280 (84 %) | 1,541 | 70 % | 185 min |
+| demand-guided | 239,250 (99 %) | 1,657 | 75 % | 170 min |
+
+> 🚧 The fitness function and genetic operators will be described here as they are
+> implemented.
 
 ## Project layout
 
