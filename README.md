@@ -41,6 +41,8 @@ All times are integer minutes since 00:00; every flight departs and lands on the
 | A slot flown by an aircraft | `Flight` (`V0001`…) | `TAB_AV` |
 | Passenger and their flights | `Passenger`, `Itinerary` | `TAB_AP` |
 | Daily plan and its views | `DailyPlan.flights`, `.by_aircraft()`, `.flight_map()` | `TAB_PV`, `TAB_MV` |
+| Passengers on each flight | `PassengerAllocation.loads` | `TAB_AV` `#passag` |
+| Each passenger's flights | `PassengerAllocation.passenger_table()` | `TAB_AP` |
 
 The **space-time graph** has a node for every `(airport, time)` pair. A flight arc joins
 `(origin, t)` to `(destination, t + flight time)`, and a ground arc means waiting at an
@@ -65,8 +67,50 @@ print(*plan.flights, sep="\n")
 assert plan.is_valid(network)
 ```
 
-> 🚧 The chromosome encoding, passenger allocation, fitness function and genetic operators
-> will be described here as they are implemented.
+### Passenger allocation
+
+`allocate_passengers(plan, network)` routes the whole demand onto the flights of a plan. The
+genetic algorithm calls it for every individual, so it is a fast, deterministic **greedy
+heuristic** (about 20 ms for a 1,500-flight day) rather than an exact optimiser. It works in
+three rounds, following the priority in the statement:
+
+1. **Direct flights.** Each origin–destination pair fills the direct flights on its route.
+2. **One connection.** Remaining passengers take `origin → hub → destination` itineraries.
+3. **Two connections.** Whoever is still waiting takes `origin → hub → hub → destination`.
+
+In rounds 2 and 3, itineraries are booked **shortest travel time first** across all pairs,
+always with at least 60 min between landing and the next take-off. Instead of listing every
+combination of flights (millions for three legs), each round keeps one candidate per *anchor*
+flight, completes it with the best legs that still have free seats, and keeps the candidates
+in a priority queue that is re-evaluated lazily as seats run out. Passengers are handled in
+blocks of the same itinerary (`PassengerGroup`); individual boarding passes for `TAB_AP` are
+generated on demand. The maximum number of connections is `ProblemConfig.max_connections`
+(2 by default).
+
+```python
+from flight_planning import allocate_passengers
+
+plan = DailyPlan.from_routes(
+    {
+        "A001": [graph.slot("MA", "BR", 6 * 60), graph.slot("BR", "MA", 10 * 60)],
+        "A002": [graph.slot("BR", "SP", 10 * 60)],
+    }
+)
+allocation = allocate_passengers(plan, network)
+print(*allocation.groups, sep="\n")
+#  200 x MA>>BR [V0001]
+#  200 x BR>>MA [V0002]
+#  200 x BR>>SP [V0003]
+print(allocation.served, allocation.seat_occupancy, allocation.mean_travel_time)
+# 600 1.0 160.0
+assert allocation.is_valid(network)
+```
+
+`PassengerAllocation` also reports the unserved passengers per pair, the total travel time and
+the passengers per number of connections: the numbers the fitness function will be built on.
+
+> 🚧 The chromosome encoding, fitness function and genetic operators will be described here
+> as they are implemented.
 
 ## Project layout
 

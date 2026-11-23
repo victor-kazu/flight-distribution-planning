@@ -2,6 +2,11 @@
 
 from importlib.metadata import PackageNotFoundError, version
 
+from flight_planning.allocation import (
+    PassengerAllocation,
+    PassengerGroup,
+    allocate_passengers,
+)
 from flight_planning.config import ProblemConfig, format_time
 from flight_planning.entities import (
     Aircraft,
@@ -29,9 +34,12 @@ __all__ = [
     "Itinerary",
     "Network",
     "Passenger",
+    "PassengerAllocation",
+    "PassengerGroup",
     "ProblemConfig",
     "SpaceTimeGraph",
     "__version__",
+    "allocate_passengers",
     "format_time",
     "iter_passengers",
     "make_fleet",
