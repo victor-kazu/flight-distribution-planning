@@ -2,9 +2,37 @@
 
 from importlib.metadata import PackageNotFoundError, version
 
+from flight_planning.config import ProblemConfig, format_time
+from flight_planning.entities import (
+    Aircraft,
+    Flight,
+    Itinerary,
+    Passenger,
+    iter_passengers,
+    make_fleet,
+)
+from flight_planning.network import Airport, Network
+from flight_planning.plan import DailyPlan
+from flight_planning.space_time import FlightSlot, SpaceTimeGraph
+
 try:
     __version__ = version("flight-distribution-planning")
 except PackageNotFoundError:  # pragma: no cover - only when running from an uninstalled checkout
     __version__ = "0.0.0"
 
-__all__ = ["__version__"]
+__all__ = [
+    "Aircraft",
+    "Airport",
+    "DailyPlan",
+    "Flight",
+    "FlightSlot",
+    "Itinerary",
+    "Network",
+    "Passenger",
+    "ProblemConfig",
+    "SpaceTimeGraph",
+    "__version__",
+    "format_time",
+    "iter_passengers",
+    "make_fleet",
+]

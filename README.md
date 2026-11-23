@@ -29,14 +29,51 @@ Direct flights are preferred over connections. The full statement is in
 
 ## Approach
 
-> 🚧 Work in progress. This section will describe the chromosome encoding, the passenger
-> allocation decoder, the fitness function and the genetic operators as they are implemented.
+### Problem model
+
+All times are integer minutes since 00:00; every flight departs and lands on the hour.
+
+| Concept | Code | Assignment table |
+| --- | --- | --- |
+| Airports, flight times, demand | `Network` (loaded from `src/flight_planning/data/*.csv`) | `TAB_TV`, `TAB_OD` |
+| Every flight that *could* be flown | `SpaceTimeGraph`, `FlightSlot` (2,912 slots) | `TAB_MV` cells |
+| Aircraft | `Aircraft`, `make_fleet()` (`A001`…`A400`) | `aeronaveAAA` |
+| A slot flown by an aircraft | `Flight` (`V0001`…) | `TAB_AV` |
+| Passenger and their flights | `Passenger`, `Itinerary` | `TAB_AP` |
+| Daily plan and its views | `DailyPlan.flights`, `.by_aircraft()`, `.flight_map()` | `TAB_PV`, `TAB_MV` |
+
+The **space-time graph** has a node for every `(airport, time)` pair. A flight arc joins
+`(origin, t)` to `(destination, t + flight time)`, and a ground arc means waiting at an
+airport. An aircraft's day and a passenger's trip are both paths in this graph, so the
+genetic algorithm only has to choose which flight arcs are flown and by which aircraft.
+`DailyPlan.violations()` checks that a plan is consistent: real slots only, departures between
+06:00 and 21:00, at most 400 aircraft, and continuous aircraft routes with a 60-minute
+turnaround (`ProblemConfig.min_turnaround`, a modelling choice; passenger connections use the
+60 minutes given in the statement).
+
+```python
+from flight_planning import DailyPlan, Network, SpaceTimeGraph
+
+network = Network.default()
+graph = SpaceTimeGraph(network)
+plan = DailyPlan.from_routes(
+    {"A001": [graph.slot("MA", "BE", 6 * 60), graph.slot("BE", "SA", 10 * 60)]}
+)
+print(*plan.flights, sep="\n")
+# V0001 [A001] MA>>BE 06:00-08:00
+# V0002 [A001] BE>>SA 10:00-13:00
+assert plan.is_valid(network)
+```
+
+> 🚧 The chromosome encoding, passenger allocation, fitness function and genetic operators
+> will be described here as they are implemented.
 
 ## Project layout
 
 ```text
 .
 ├── src/flight_planning/   # library code (typed, installable package)
+│   └── data/              # input tables TAB_TV and TAB_OD as CSV
 ├── tests/                 # pytest test suite
 ├── docs/                  # assignment statement and supporting material
 └── .github/workflows/     # CI: lint, type-check and tests on Python 3.11–3.13
