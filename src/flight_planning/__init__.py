@@ -7,6 +7,7 @@ from flight_planning.allocation import (
     PassengerGroup,
     allocate_passengers,
 )
+from flight_planning.chromosome import Chromosome, Leg, Route
 from flight_planning.config import ProblemConfig, format_time
 from flight_planning.entities import (
     Aircraft,
@@ -18,6 +19,7 @@ from flight_planning.entities import (
 )
 from flight_planning.network import Airport, Network
 from flight_planning.plan import DailyPlan
+from flight_planning.population import RouteSampler, initial_population
 from flight_planning.space_time import FlightSlot, SpaceTimeGraph
 
 try:
@@ -28,19 +30,24 @@ except PackageNotFoundError:  # pragma: no cover - only when running from an uni
 __all__ = [
     "Aircraft",
     "Airport",
+    "Chromosome",
     "DailyPlan",
     "Flight",
     "FlightSlot",
     "Itinerary",
+    "Leg",
     "Network",
     "Passenger",
     "PassengerAllocation",
     "PassengerGroup",
     "ProblemConfig",
+    "Route",
+    "RouteSampler",
     "SpaceTimeGraph",
     "__version__",
     "allocate_passengers",
     "format_time",
+    "initial_population",
     "iter_passengers",
     "make_fleet",
 ]
