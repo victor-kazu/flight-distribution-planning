@@ -9,6 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 MINUTES_PER_HOUR = 60
+MAX_SUPPORTED_CONNECTIONS = 2
+"""Passenger allocation searches itineraries of up to three flights."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,6 +30,8 @@ class ProblemConfig:
         min_turnaround: Minimum time an aircraft stays on the ground between landing and its
             next take-off, in minutes. The statement only fixes the passenger connection time;
             using the same 60 min for aircraft is a modelling choice of this project.
+        max_connections: Most aircraft changes a passenger may make on one trip (2 means up to
+            three flights). Passenger allocation supports 0, 1 or 2.
     """
 
     fleet_size: int = 400
@@ -36,6 +40,7 @@ class ProblemConfig:
     last_departure: int = 21 * MINUTES_PER_HOUR
     min_connection: int = 60
     min_turnaround: int = 60
+    max_connections: int = 2
 
     def __post_init__(self) -> None:
         if self.fleet_size <= 0 or self.aircraft_capacity <= 0:
@@ -47,6 +52,8 @@ class ProblemConfig:
                 raise ValueError(f"{name} must be a whole number of hours")
         if self.min_connection < 0 or self.min_turnaround < 0:
             raise ValueError("min_connection and min_turnaround must be non-negative")
+        if not 0 <= self.max_connections <= MAX_SUPPORTED_CONNECTIONS:
+            raise ValueError(f"max_connections must be between 0 and {MAX_SUPPORTED_CONNECTIONS}")
 
     @property
     def departure_times(self) -> range:

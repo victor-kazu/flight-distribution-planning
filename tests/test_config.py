@@ -8,6 +8,7 @@ def test_defaults_match_assignment() -> None:
     assert config.fleet_size == 400
     assert config.aircraft_capacity == 200
     assert config.min_connection == 60
+    assert config.max_connections == 2
     assert list(config.departure_times) == [hour * 60 for hour in range(6, 22)]
 
 
@@ -20,6 +21,8 @@ def test_defaults_match_assignment() -> None:
         {"first_departure": 390},
         {"min_connection": 30},
         {"min_turnaround": -60},
+        {"max_connections": -1},
+        {"max_connections": 3},
     ],
 )
 def test_invalid_config_is_rejected(kwargs: dict[str, int]) -> None:
