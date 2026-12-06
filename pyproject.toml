@@ -22,6 +22,7 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
+experiments = ["matplotlib>=3.8"]
 dev = [
     "mypy>=1.13",
     "pytest>=8.3",

@@ -1,0 +1,9 @@
+Consistency checks of the best plan
+===================================
+DailyPlan.violations (slots, fleet, turnaround >= 60 min): 0
+Aircraft route continuity breaks (lands at A, next leaves B != A): 0
+Aircraft used: 400 of 400
+PassengerAllocation.violations (connections >= 60 min, <= 2 connections, capacity, served+unserved=demand): 0
+Flights over capacity (200 seats): 0
+Passengers: demand 242,000, served 242,000, unserved 0
+RESULT: OK
