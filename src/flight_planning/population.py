@@ -86,10 +86,16 @@ class RouteSampler:
 
     def route(self, rng: random.Random) -> Route:
         """A random route that fills the aircraft's day, with every leg expressed."""
+        start = self.start(rng)
+        return Route(start, self.legs_from(start, self.graph.config.first_departure, rng))
+
+    def legs_from(self, here: str, ready: int, rng: random.Random) -> tuple[Leg, ...]:
+        """Random legs for an aircraft at ``here``, ready at ``ready``, until the day is over.
+
+        Used to draw whole routes and, by the mutation operators, to refill the end of a day.
+        """
         config = self.graph.config
         network = self.graph.network
-        start = here = self.start(rng)
-        ready = config.first_departure
         legs = []
         while True:
             leg = Leg(self.destination(here, rng), self.wait(rng))
@@ -99,7 +105,7 @@ class RouteSampler:
             legs.append(leg)
             arrival = departure + network.flight_time(here, leg.destination)
             here, ready = leg.destination, arrival + config.min_turnaround
-        return Route(start, tuple(legs))
+        return tuple(legs)
 
     def chromosome(self, rng: random.Random) -> Chromosome:
         """One route for every aircraft of the fleet."""

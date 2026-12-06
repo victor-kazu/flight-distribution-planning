@@ -18,7 +18,14 @@ from flight_planning.entities import (
     make_fleet,
 )
 from flight_planning.fitness import Evaluation, FitnessEvaluator, FitnessWeights, Individual
+from flight_planning.ga import GAParameters, GAResult, GenerationStats, GeneticAlgorithm
 from flight_planning.network import Airport, Network
+from flight_planning.operators import (
+    Mutation,
+    OnePointCrossover,
+    UniformCrossover,
+    repair,
+)
 from flight_planning.plan import DailyPlan
 from flight_planning.population import RouteSampler, initial_population
 from flight_planning.selection import (
@@ -46,10 +53,16 @@ __all__ = [
     "FitnessWeights",
     "Flight",
     "FlightSlot",
+    "GAParameters",
+    "GAResult",
+    "GenerationStats",
+    "GeneticAlgorithm",
     "Individual",
     "Itinerary",
     "Leg",
+    "Mutation",
     "Network",
+    "OnePointCrossover",
     "Passenger",
     "PassengerAllocation",
     "PassengerGroup",
@@ -61,6 +74,7 @@ __all__ = [
     "Selection",
     "SpaceTimeGraph",
     "TournamentSelection",
+    "UniformCrossover",
     "__version__",
     "allocate_passengers",
     "elites",
@@ -69,4 +83,5 @@ __all__ = [
     "iter_passengers",
     "make_fleet",
     "rank_population",
+    "repair",
 ]
