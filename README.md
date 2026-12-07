@@ -155,7 +155,49 @@ On ten 400-aircraft individuals per sampler (seed 1):
 | uniform | 204,280 (84 %) | 1,541 | 70 % | 185 min |
 | demand-guided | 239,250 (99 %) | 1,657 | 75 % | 170 min |
 
-> 🚧 The fitness function and genetic operators will be described here as they are
+### Fitness
+
+The assignment asks to *serve as many passengers as possible in the shortest time* and to
+*evaluate aircraft occupancy*. `FitnessEvaluator` decodes a chromosome, allocates the
+passengers and combines three scores between 0 and 1:
+
+| Score | Definition | Why |
+| --- | --- | --- |
+| service `S` | passengers served / demand | main goal |
+| time efficiency `T` | direct-flight time of served passengers / their actual travel time | connections and long waits cost time |
+| occupancy `O` | seats taken / seats offered | avoids flights that carry almost nobody |
+
+**F = 0.80 S + 0.15 T + 0.05 O** (`FitnessWeights`, configurable; weights add up to 1, so
+`F` is in [0, 1]). With these weights the algorithm never trades passengers for occupancy:
+dropping a flight only raises `F` if it carries fewer than about six passengers who cannot
+travel otherwise. Each `Evaluation` also keeps the raw numbers used in the charts (served,
+mean travel time, flights, aircraft used, flight hours, passengers by connections), and the
+evaluator caches results so that elite individuals are not re-evaluated.
+
+On the 20-individual initial population (seed 1), the guided half averages
+F = 0.972 (S 98.9 %, T 95.7 %, O 75.1 %) and the uniform half F = 0.848 (S 84.3 %, T 92.7 %,
+O 70.2 %). Scoring the 20 individuals takes about 0.25 s.
+
+### Selection
+
+Individuals are ranked by fitness (`rank_population`). The best ones pass unchanged to the
+next generation (**elitism**, `elites`), and parents for crossover are drawn with replacement
+by one of three strategies. Expected copies of the best and worst individual in 20 draws, on
+the population above:
+
+| Strategy | Best | Worst | Note |
+| --- | ---: | ---: | --- |
+| `RouletteSelection()` | 1.08 | 0.91 | fitness-proportional; values too close to discriminate |
+| `RankSelection(pressure=1.5)` | 1.50 | 0.50 | linear ranking, pressure set directly |
+| `TournamentSelection(size=2)` | 1.95 | 0.05 | |
+| `TournamentSelection(size=3)` | 2.85 | 0.003 | **default** |
+
+Tournament selection is the default: it depends only on the ranking (not on how close the
+fitness values are), its pressure is tuned with one integer, and it needs no global
+normalisation. All strategies expose `probabilities()`, so they can be compared in the
+experiments.
+
+> 🚧 Crossover, mutation and the evolutionary loop will be described here as they are
 > implemented.
 
 ## Project layout

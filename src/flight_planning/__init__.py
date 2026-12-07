@@ -17,9 +17,18 @@ from flight_planning.entities import (
     iter_passengers,
     make_fleet,
 )
+from flight_planning.fitness import Evaluation, FitnessEvaluator, FitnessWeights, Individual
 from flight_planning.network import Airport, Network
 from flight_planning.plan import DailyPlan
 from flight_planning.population import RouteSampler, initial_population
+from flight_planning.selection import (
+    RankSelection,
+    RouletteSelection,
+    Selection,
+    TournamentSelection,
+    elites,
+    rank_population,
+)
 from flight_planning.space_time import FlightSlot, SpaceTimeGraph
 
 try:
@@ -32,8 +41,12 @@ __all__ = [
     "Airport",
     "Chromosome",
     "DailyPlan",
+    "Evaluation",
+    "FitnessEvaluator",
+    "FitnessWeights",
     "Flight",
     "FlightSlot",
+    "Individual",
     "Itinerary",
     "Leg",
     "Network",
@@ -41,13 +54,19 @@ __all__ = [
     "PassengerAllocation",
     "PassengerGroup",
     "ProblemConfig",
+    "RankSelection",
+    "RouletteSelection",
     "Route",
     "RouteSampler",
+    "Selection",
     "SpaceTimeGraph",
+    "TournamentSelection",
     "__version__",
     "allocate_passengers",
+    "elites",
     "format_time",
     "initial_population",
     "iter_passengers",
     "make_fleet",
+    "rank_population",
 ]
