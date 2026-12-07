@@ -1,0 +1,645 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[brazilian]{babel}
+\usepackage{lmodern,microtype}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{amsmath,booktabs,tabularx,graphicx,xcolor,enumitem,float}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage{subcaption}
+\usepackage{algorithm,algpseudocode}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{../docs/figures/}{figures/}}
+\setlist{itemsep=2pt,topsep=4pt}
+\setlength{\parskip}{4pt}
+\emergencystretch=2em
+
+\definecolor{azul}{HTML}{257DE0}
+\definecolor{laranja}{HTML}{F47230}
+\definecolor{verde}{HTML}{00A383}
+
+\floatname{algorithm}{Algoritmo}
+\algrenewcommand\algorithmicfor{\textbf{para}}
+\algrenewcommand\algorithmicwhile{\textbf{enquanto}}
+\algrenewcommand\algorithmicdo{\textbf{faça}}
+\algrenewcommand\algorithmicif{\textbf{se}}
+\algrenewcommand\algorithmicthen{\textbf{então}}
+\algrenewcommand\algorithmicelse{\textbf{senão}}
+\algrenewcommand\algorithmicend{\textbf{fim}}
+\algrenewcommand\algorithmicreturn{\textbf{devolve}}
+\algrenewcommand\algorithmicfunction{\textbf{função}}
+
+\lstset{
+  language=Python, basicstyle=\ttfamily\scriptsize, breaklines=true, columns=fullflexible,
+  keepspaces=true, showstringspaces=false, keywordstyle=\color{azul!80!black},
+  commentstyle=\color{black!55}, stringstyle=\color{black!65},
+  numbers=left, numberstyle=\tiny\color{black!45}, numbersep=6pt, xleftmargin=1.5em
+}
+\newcommand{\cod}[1]{\texttt{#1}}
+\newcommand{\repo}{https://github.com/victor-kazu/flight-distribution-planning}
+
+\title{\textbf{Planejamento de voos nacionais\\com algoritmo genético}\\[6pt]
+\large Projeto final de PSI3472 -- Sistemas Eletrônicos Inteligentes II}
+\author{Victor Kazunori Moreira Yoshioka\\[2pt]
+\small Escola Politécnica da Universidade de São Paulo}
+\date{6 de dezembro de 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+Este trabalho monta o plano de um dia de voos entre 14 aeroportos brasileiros, com até 400
+aeronaves de 200 lugares, e distribui nele os 242.000 passageiros previstos. Um algoritmo
+genético escolhe a rota de cada aeronave, e uma heurística gulosa embarca os passageiros em cada
+plano candidato para calcular sua nota. Com 30 indivíduos e 50 gerações, o melhor plano atende
+todos os passageiros em 1.619 voos. Desses passageiros, 240.000 viajam em voo direto e 2.000 fazem
+uma conexão, com viagem média de 164~min. A verificação não encontrou violações de rota, horário
+ou lotação. A ocupação média é de 75,4\%, porque 353 voos saem vazios. A análise mostra que 298
+deles podem ser cortados sem prejudicar ninguém, e que sua origem está no modo como as rotas são
+geradas.
+\end{abstract}
+
+\section{O problema}
+
+\subsection{Enunciado e objetivo}
+
+São conhecidos o tempo de voo entre cada par de aeroportos (TAB\_TV) e o número de passageiros que
+querem ir de cada origem a cada destino no dia (TAB\_OD). É preciso decidir duas coisas:
+
+\begin{enumerate}
+  \item \textbf{quais voos existem}: que aeronave faz qual trecho, e a que horas;
+  \item \textbf{quem embarca em cada voo}: o voo, ou a sequência de voos, de cada passageiro.
+\end{enumerate}
+
+O objetivo é atender o maior número possível de passageiros no menor tempo total de viagem,
+dando preferência a voos diretos ou com menos conexões.
+
+As duas decisões dependem uma da outra, mas têm naturezas diferentes. A primeira é combinatória:
+há 182 trechos e 16 horários de partida, ou seja, 2.912 combinações de trecho e horário, e cada uma
+pode receber mais de uma aeronave. A segunda fica simples quando os voos já estão definidos. Essa
+separação orienta a solução: \textbf{o algoritmo genético (AG) procura os voos, e uma heurística
+rápida embarca os passageiros}.
+
+\subsection{Escopo e condições de contorno}
+
+A Tabela~\ref{tab:escopo} separa o que o enunciado fixa do que foi preciso decidir.
+
+\begin{table}[H]
+\centering\small
+\caption{Condições de contorno adotadas.}\label{tab:escopo}
+\begin{tabularx}{\textwidth}{@{}lXl@{}}
+\toprule
+Item & Valor adotado & Origem \\
+\midrule
+Aeroportos & 14, com voo possível entre todos os pares & enunciado \\
+Frota & até 400 aeronaves de 200 lugares & enunciado \\
+Demanda & 242.000 passageiros por dia (TAB\_OD) & enunciado \\
+Partidas & em horas cheias, das 06:00 às 21:00 & enunciado \\
+Conexão de passageiros & no mínimo 60~min em solo & enunciado \\
+Aceitação & o passageiro aceita qualquer horário e itinerário & enunciado \\
+Tempo em solo da aeronave & no mínimo 60~min entre dois voos & decisão nossa \\
+Número de conexões & no máximo 2 por passageiro & decisão nossa \\
+Pernoite & a aeronave começa e termina o dia em qualquer aeroporto & decisão nossa \\
+Capacidade dos aeroportos & sem limite de pousos, decolagens ou pátio & decisão nossa \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+O tempo de viagem de um passageiro vai da decolagem do primeiro voo ao pouso do último, incluindo a
+espera nas conexões. A espera antes do primeiro voo não conta, pois o enunciado supõe que o
+passageiro já está no aeroporto na hora da partida.
+
+\section{O método}
+
+\subsection{Visão geral}
+
+O modelo se apoia em um \textbf{grafo espaço-tempo}, em que cada nó é um par (aeroporto, hora). Um
+voo liga $(\text{origem}, t)$ a $(\text{destino}, t + \text{tempo de voo})$, e esperar em solo é
+avançar no tempo no mesmo aeroporto. Tanto o dia de uma aeronave quanto a viagem de um passageiro
+são caminhos nesse grafo. A Figura~\ref{fig:ciclo} mostra o ciclo do algoritmo.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  bloco/.style={draw=#1,fill=#1!10,rounded corners=2pt,align=center,font=\small,
+                minimum height=1.15cm,text width=2.75cm},
+  seta/.style={-{Stealth[length=2.2mm]},thick,black!65}]
+  \node[bloco=azul] (pop) {População\\30 cromossomos};
+  \node[bloco=verde,right=0.75cm of pop] (dec) {Decodificador\\gera o plano de voos};
+  \node[bloco=verde,right=0.75cm of dec] (alo) {Alocação dos passageiros};
+  \node[bloco=verde,right=0.75cm of alo] (fit) {Fitness\\$F$ de 0 a 1};
+  \node[bloco=laranja,below=1.2cm of fit] (sel) {Ordenação, elite e torneio};
+  \node[bloco=laranja,below=1.2cm of alo] (cru) {Cruzamento\\uniforme};
+  \node[bloco=laranja,below=1.2cm of dec] (mut) {Mutação\\e reparo};
+  \node[bloco=azul,below=1.2cm of pop] (nova) {Nova geração\\2 elites + 28 filhos};
+  \draw[seta] (pop)--(dec); \draw[seta] (dec)--(alo); \draw[seta] (alo)--(fit);
+  \draw[seta] (fit)--(sel); \draw[seta] (sel)--(cru); \draw[seta] (cru)--(mut);
+  \draw[seta] (mut)--(nova); \draw[seta] (nova)--node[left,font=\footnotesize]{50 vezes}(pop);
+\end{tikzpicture}
+\caption{Ciclo do algoritmo. Em verde, a avaliação; em laranja, as operações genéticas.}
+\label{fig:ciclo}
+\end{figure}
+
+\subsection{Representação: genótipo e fenótipo}
+
+Um \textbf{indivíduo} é um plano completo para o dia.
+
+\begin{itemize}
+  \item \textbf{Genótipo:} uma lista de 400 genes, um por aeronave. Cada gene guarda o aeroporto
+  inicial e uma lista de instruções \emph{(destino, espera)}, que significam ``voe para este
+  destino depois de esperar tantas horas extras em solo''. Os horários não são guardados.
+  \item \textbf{Fenótipo:} o plano diário de voos (TAB\_PV) que resulta dessas instruções, com
+  trecho, hora de partida, hora de chegada e aeronave de cada voo.
+\end{itemize}
+
+O \textbf{decodificador} transforma um no outro simulando o dia de cada aeronave:
+
+\begin{enumerate}
+  \item a aeronave está pronta no aeroporto inicial às 06:00;
+  \item cada instrução decola na hora em que a aeronave está pronta, somada à espera, e pousa depois
+  do tempo da TAB\_TV;
+  \item a aeronave fica pronta de novo 60~min depois do pouso.
+\end{enumerate}
+
+Uma instrução para o aeroporto em que a aeronave já está é ignorada. Quando uma decolagem passaria
+das 21:00, ela e as seguintes são descartadas. A Figura~\ref{fig:genfen} mostra um gene real do
+melhor plano.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=0.92cm,font=\small]
+  \node[anchor=east] at (-0.3,2.25) {\textbf{Genótipo}};
+  \foreach \x/\w/\t/\c in {0/2.6/início: SA/azul,2.8/2.6/{(FO, 0 h)}/verde,5.6/2.6/{(BE, +2 h)}/verde,8.4/2.6/{(BH, 0 h)}/verde}
+    \node[draw=\c,fill=\c!12,minimum width=\w*0.92cm,minimum height=0.75cm,anchor=west] at (\x,2.25) {\t};
+  \draw[-{Stealth[length=2.2mm]},thick,black!65] (5.6,1.75)--node[right]{decodificador}(5.6,1.15);
+  \node[anchor=east] at (-0.3,0.4) {\textbf{Fenótipo}};
+  \foreach \a/\b/\t in {0/2/{SA$\to$FO},5/7/{FO$\to$BE},8/12/{BE$\to$BH}}
+    \draw[draw=verde,fill=verde!25] (\a,0.05) rectangle node{\t} (\b,0.75);
+  \foreach \a/\b/\t in {2/5/{solo + espera},7/8/solo}
+    \draw[draw=black!30,fill=black!5] (\a,0.05) rectangle node[font=\footnotesize,black!60]{\t} (\b,0.75);
+  \draw[->,black!60] (0,-0.15)--(12.7,-0.15);
+  \foreach \h in {6,8,11,13,14,18}
+    \draw[black!60] (\h-6,-0.08)--++(0,-0.14) node[below,font=\footnotesize]{\ifnum\h<10 0\fi\h:00};
+\end{tikzpicture}
+\caption{Gene da aeronave A001 e os três voos que ele gera. A espera de 2~h se soma aos 60~min
+obrigatórios em solo.}
+\label{fig:genfen}
+\end{figure}
+
+Como os horários são calculados e não guardados, \textbf{todo cromossomo gera um plano viável}. A
+aeronave sempre parte de onde pousou e sempre respeita o tempo em solo. Por isso o cruzamento e a
+mutação trabalham livremente, sem penalidades para planos impossíveis.
+
+\subsection{População inicial}
+
+Metade dos 30 indivíduos é sorteada de modo \emph{guiado}, com aeroporto inicial e destinos em
+proporção à TAB\_OD. A outra metade é \emph{uniforme}, com todos os aeroportos igualmente
+prováveis, para manter diversidade. Nos dois casos, cada instrução tem 25\% de chance de incluir uma
+espera de 1 a 3~h, e a rota recebe voos até o dia acabar.
+
+\subsection{Avaliação do fenótipo}
+
+A avaliação é uma simulação determinística do dia. Depois de decodificado o plano, os passageiros são
+embarcados em três rodadas, que seguem a prioridade do enunciado:
+
+\begin{enumerate}
+  \item \textbf{voo direto}: cada par origem-destino enche os voos do seu próprio trecho;
+  \item \textbf{uma conexão}: quem sobrou procura itinerários com um aeroporto intermediário;
+  \item \textbf{duas conexões}: quem ainda sobrou tenta dois aeroportos intermediários.
+\end{enumerate}
+
+Nas rodadas 2 e 3, os itinerários são preenchidos do mais curto para o mais longo, considerando todos
+os pares ao mesmo tempo, com no mínimo 60~min entre pouso e decolagem. Uma fila de prioridade evita
+listar todas as combinações de voos. Cada avaliação leva cerca de 20~ms.
+
+O resultado é resumido em três notas entre 0 e 1:
+\begin{gather*}
+S = \frac{\text{passageiros atendidos}}{\text{demanda}}, \qquad
+O = \frac{\text{assentos ocupados}}{\text{assentos oferecidos}}, \\[4pt]
+T = \frac{\text{tempo de viagem dos atendidos se todos fossem em voo direto}}{\text{tempo real de viagem dos atendidos}}.
+\end{gather*}
+O \textbf{fitness} é a soma ponderada
+\begin{equation}
+F = 0{,}80\,S + 0{,}15\,T + 0{,}05\,O .
+\end{equation}
+
+Os pesos refletem a ordem de importância do enunciado: atender, depois atender rápido, depois ocupar
+bem as aeronaves. A Seção~\ref{sec:fitness} analisa essa escolha.
+
+\subsection{Operações genéticas}
+
+\paragraph{Ordenação e seleção.} Os indivíduos são ordenados por $F$. Os 2 melhores passam intactos
+para a geração seguinte (elitismo). Os pais dos outros 28 saem de \textbf{torneios de 3}:
+sorteiam-se três indivíduos e fica o melhor. A roleta foi descartada porque os valores de $F$ são
+muito próximos. Em uma população de teste com 20 indivíduos, o melhor receberia 1,1 cópia esperada
+na roleta, contra 2,9 no torneio.
+
+\paragraph{Cruzamento uniforme por aeronave ($p_c = 0{,}9$).} Para cada aeronave, uma moeda decide
+se o filho~1 recebe a rota do pai~A ou a do pai~B, e o filho~2 recebe a outra
+(Figura~\ref{fig:cruz}). Uma rota nunca é cortada no meio.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[font=\small,
+  g/.style={draw=#1!80!black,fill=#1!22,minimum width=1.5cm,minimum height=0.62cm,inner sep=0pt}]
+  \foreach \i/\n in {0/A001,1/A002,2/A003,3/A004,4/{\dots},5/A400}
+    \node[font=\footnotesize,black!60] at (\i*1.6,0.6) {\n};
+  \foreach \y/\t in {0/Pai A,-0.8/Pai B,-2.1/Filho 1,-2.9/Filho 2} \node[anchor=east] at (-1,\y) {\t};
+  \foreach \i in {0,...,5} {
+    \node[g=azul] at (\i*1.6,0) {\ifnum\i=4 \else a\fi\ifnum\i=5 $_{400}$\else\ifnum\i=4 \dots\else$_{\the\numexpr\i+1}$\fi\fi};
+    \node[g=laranja] at (\i*1.6,-0.8) {\ifnum\i=4 \else b\fi\ifnum\i=5 $_{400}$\else\ifnum\i=4 \dots\else$_{\the\numexpr\i+1}$\fi\fi};}
+  \draw[-{Stealth[length=2.2mm]},thick,black!65] (4,-1.2)--(4,-1.7);
+  \foreach \i/\c/\l/\d/\m in {0/azul/a/laranja/b,1/laranja/b/azul/a,2/laranja/b/azul/a,3/azul/a/laranja/b,4/laranja/b/azul/a,5/azul/a/laranja/b} {
+    \node[g=\c] at (\i*1.6,-2.1) {\ifnum\i=4 \else \l\fi\ifnum\i=5 $_{400}$\else\ifnum\i=4 \dots\else$_{\the\numexpr\i+1}$\fi\fi};
+    \node[g=\d] at (\i*1.6,-2.9) {\ifnum\i=4 \else \m\fi\ifnum\i=5 $_{400}$\else\ifnum\i=4 \dots\else$_{\the\numexpr\i+1}$\fi\fi};}
+\end{tikzpicture}
+\caption{Cruzamento uniforme. Cada bloco é o dia inteiro de uma aeronave.}\label{fig:cruz}
+\end{figure}
+
+\paragraph{Mutação ($p_m = 0{,}01$ por rota).} Cerca de 4 das 400 rotas mudam em cada filho. Para
+cada uma, sorteia-se uma entre quatro mudanças (Tabela~\ref{tab:mut}). Depois, o \textbf{reparo}
+remove as instruções que não viram voo e preenche o fim do dia com novos voos, sorteados conforme a
+demanda.
+
+\begin{table}[H]
+\centering\small
+\caption{Mutações aplicadas à rota da Figura~\ref{fig:genfen} (exemplos ilustrativos, antes do
+reparo).}\label{tab:mut}
+\begin{tabularx}{\textwidth}{@{}lXl@{}}
+\toprule
+Mutação & O que faz & SA $>$ FO $>$ BE+2h $>$ BH vira \\
+\midrule
+\cod{change\_destination} & troca o destino de um voo & SA $>$ FO $>$ RE+2h $>$ BH \\
+\cod{shift\_wait} & adianta ou atrasa um voo em 1~h & SA $>$ FO $>$ BE+1h $>$ BH \\
+\cod{regrow\_tail} & mantém o começo do dia e refaz o resto & SA $>$ FO $>$ \dots \\
+\cod{change\_start} & troca o aeroporto inicial e refaz o dia & SP $>$ \dots \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Parâmetros.} População de 30 indivíduos, máximo de 50 gerações, $p_c = 0{,}9$,
+$p_m = 0{,}01$, elite de 2 e torneio de 3.
+
+\section{Implementação}
+
+\subsection{Estruturas de dados}
+
+O programa foi escrito em Python, com orientação a objetos. As tabelas do enunciado correspondem a
+classes (Tabela~\ref{tab:classes}), e as Tabelas~\ref{tab:av} e~\ref{tab:ap} mostram linhas reais do
+melhor plano.
+
+\begin{table}[H]
+\centering\small
+\caption{Classes principais e as tabelas do enunciado.}\label{tab:classes}
+\begin{tabularx}{\textwidth}{@{}llX@{}}
+\toprule
+Tabela & Classe & Conteúdo \\
+\midrule
+TAB\_TV, TAB\_OD & \cod{Network} & aeroportos, tempos de voo e demanda \\
+aeronaveAAA & \cod{Aircraft} & prefixo (A001 a A400) e capacidade \\
+TAB\_AV & \cod{Flight} & voo, aeronave, trecho e horários; o número de passageiros fica em
+\cod{PassengerAllocation.loads} \\
+TAB\_AP & \cod{Passenger}, \cod{Itinerary} & passageiro e sequência de voos, listados por
+\cod{PassengerAllocation.passenger\_table()} \\
+TAB\_PV & \cod{DailyPlan} & plano do dia, por voo (\cod{flights}) ou por aeronave
+(\cod{by\_aircraft()}) \\
+TAB\_MV & \cod{DailyPlan.flight\_map()} & voos em cada célula (origem, destino, hora) \\
+\midrule
+--- & \cod{Chromosome}, \cod{Route}, \cod{Leg} & genótipo: plano, gene e instrução \\
+--- & \cod{FitnessEvaluator} & decodifica, aloca e calcula $F$ \\
+--- & \cod{GeneticAlgorithm} & ciclo evolutivo \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\begin{minipage}[t]{0.49\textwidth}\centering
+\caption{TAB\_AV: voos da aeronave A001.}\label{tab:av}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Voo & Trecho & Part--Cheg & \#pass. \\
+\midrule
+V0001 & SA$\to$FO & 06:00--08:00 & 200 \\
+V0593 & FO$\to$BE & 11:00--13:00 & 200 \\
+V0885 & BE$\to$BH & 14:00--18:00 & 200 \\
+\bottomrule
+\end{tabular}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\textwidth}\centering
+\caption{TAB\_AP: dois passageiros.}\label{tab:ap}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Passageiro & Rota & Voos \\
+\midrule
+P000001 & MA$\to$BE & V0158 \\
+P012301 & MA$\to$PA & V0507 $|$ V1213 \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\end{table}
+
+O passageiro P012301 sai de Manaus às 10:00, pousa em Florianópolis às 16:00, decola às 17:00 e chega
+a Porto Alegre às 18:00. São 8~h de viagem, contra 6~h em um voo direto.
+
+\subsection{Pseudocódigo}
+
+\begin{algorithm}[H]
+\caption{Ciclo evolutivo (\cod{GeneticAlgorithm.run})}
+\begin{algorithmic}[1]\small
+\State $P \gets$ 15 cromossomos guiados pela demanda e 15 uniformes
+\State \Call{Avaliar}{$c$} para cada $c \in P$; \quad $melhor \gets$ maior $F$ em $P$
+\For{$g = 1$ até $50$}
+  \State $P' \gets$ os 2 melhores de $P$ \Comment{elitismo}
+  \While{$|P'| < 30$}
+    \State $A, B \gets$ vencedores de dois torneios de 3 em $P$
+    \State com probabilidade $p_c$: $(f_1, f_2) \gets$ cruzamento uniforme de $A$ e $B$;
+           senão $(f_1, f_2) \gets (A, B)$
+    \For{cada rota $r$ de $f_1$ e de $f_2$}
+      \State com probabilidade $p_m$: $r \gets$ reparo(mutação sorteada($r$))
+    \EndFor
+    \State acrescenta $f_1$ e $f_2$ a $P'$, até o limite de 30
+  \EndWhile
+  \State $P \gets P'$; \Call{Avaliar}{$c$} para cada $c \in P$; atualiza $melhor$
+\EndFor
+\State \Return $melhor$
+\end{algorithmic}
+\end{algorithm}
+
+\begin{algorithm}[H]
+\caption{Avaliação de um cromossomo (\cod{FitnessEvaluator.evaluate})}
+\begin{algorithmic}[1]\small
+\Function{Avaliar}{cromossomo}
+  \State TAB\_PV $\gets \emptyset$
+  \For{cada aeronave $a$ com rota (início, instruções)}
+    \State $local \gets$ início; \quad $pronta \gets$ 06:00
+    \For{cada (destino, espera) nas instruções, com destino $\neq local$}
+      \State $partida \gets pronta + espera$
+      \If{$partida >$ 21:00} encerra o dia da aeronave \EndIf
+      \State $chegada \gets partida +$ TAB\_TV[$local$, destino]
+      \State acrescenta o voo ($a$, $local$, destino, $partida$, $chegada$) à TAB\_PV
+      \State $local \gets$ destino; \quad $pronta \gets chegada +$ 60 min
+    \EndFor
+  \EndFor
+  \State embarca cada par da TAB\_OD nos voos diretos do trecho, até 200 por voo
+  \For{$k = 1, 2$ conexões}
+    \State $Q \gets$ itinerários viáveis de quem sobrou, em ordem de tempo de viagem
+    \While{há itinerário em $Q$}
+      \State retira o mais curto e embarca $\min(\text{passageiros restantes}, \text{assentos livres})$
+    \EndWhile
+  \EndFor
+  \State \Return $0{,}80\,S + 0{,}15\,T + 0{,}05\,O$
+\EndFunction
+\end{algorithmic}
+\end{algorithm}
+
+\section{Resultados}
+
+\subsection{Melhor plano}
+
+A Tabela~\ref{tab:res} resume a execução principal (semente aleatória 0). Executada sozinha, ela leva
+de 12 a 25~s em um computador pessoal.
+
+\begin{table}[H]
+\centering\small
+\caption{Melhor plano encontrado.}\label{tab:res}
+\begin{tabular}{@{}lr@{}}
+\toprule
+Métrica & Valor \\
+\midrule
+Fitness $F$ do melhor, da geração 0 à 50 & 0,9783 $\to$ 0,9869 \\
+Passageiros atendidos & 242.000 de 242.000 (100\%) \\
+\quad em voo direto / com 1 conexão & 240.000 / 2.000 \\
+Tempo total de viagem dos passageiros & 661.700 h \\
+Tempo médio por passageiro & 164 min \\
+Voos & 1.619 \\
+\quad lotados / com 100 passageiros / vazios & 1.174 / 92 / 353 \\
+Aeronaves utilizadas & 400 \\
+Voos por aeronave & 4,0 em média (de 2 a 7) \\
+Tempo de voo por aeronave & 11,1 h em média (4.458 h no total) \\
+Ocupação dos assentos & 75,4\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Consistência.} Uma verificação independente do AG percorre o plano final. Ela não encontrou
+violações: as rotas das aeronaves são contínuas, todas as conexões e paradas têm pelo menos 60~min,
+nenhum voo passa de 200 passageiros, e atendidos mais não atendidos somam a demanda de cada par.
+
+\subsection{Evolução ao longo das gerações}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.72\textwidth]{fig1_convergencia.png}
+\caption{Melhor, média e pior fitness por geração.}\label{fig:conv}
+\end{figure}
+
+A população melhora rápido e fica homogênea por volta da geração 17 (Figura~\ref{fig:conv}). O melhor
+plano continua melhorando devagar até o fim. A Figura~\ref{fig:evol} mostra o que muda nele: na
+geração 4 todos já são atendidos (na 8 há uma recuada pequena, para 241.800). Depois disso, o ganho vem
+da troca de conexões por voos diretos, de 8.900 passageiros com conexão na geração 4 para 2.000 na
+50.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\textwidth]{fig8_evolucao.png}
+\caption{Números do melhor plano de cada geração.}\label{fig:evol}
+\end{figure}
+
+\subsection{Ocupação, tempo de voo e atendimento}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.49\textwidth}\includegraphics[width=\textwidth]{fig2_ocupacao_voos.png}\caption{Ocupação por voo}\end{subfigure}\hfill
+\begin{subfigure}{0.49\textwidth}\includegraphics[width=\textwidth]{fig4_ocupacao_aeronaves.png}\caption{Ocupação por aeronave}\end{subfigure}
+
+\medskip
+\begin{subfigure}{0.49\textwidth}\includegraphics[width=\textwidth]{fig3_tempo_voo_aeronaves.png}\caption{Tempo de voo por aeronave}\end{subfigure}\hfill
+\begin{subfigure}{0.49\textwidth}\includegraphics[width=\textwidth]{fig5_passageiros_atendidos.png}\caption{Passageiros por aeroporto de origem}\end{subfigure}
+\caption{Uso da frota e atendimento no melhor plano. A média em (b) é feita por aeronave, e por isso
+difere ligeiramente dos 75,4\% dos assentos.}\label{fig:uso}
+\end{figure}
+
+Os voos saem lotados, pela metade ou vazios, sem valores intermediários (Figura~\ref{fig:uso}a). Isso
+acontece porque a TAB\_OD só tem múltiplos de 100 passageiros e cada aeronave leva 200.
+
+\subsection{Repetição e taxa de mutação}
+
+Com cinco sementes, o fitness final foi $0{,}9868 \pm 0{,}0002$, e as cinco execuções atenderam todos
+os passageiros. O resultado, portanto, não depende de um sorteio feliz. Com a semente 0, as taxas de
+mutação 0,001, 0,01 e 0,05 terminaram em 0,9871, 0,9869 e 0,9863 (Figura~\ref{fig:rep}). A diferença
+entre as duas primeiras é do tamanho da variação entre sementes, então não permite dizer qual é a
+melhor.
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.49\textwidth}\includegraphics[width=\textwidth]{fig6_sementes.png}\caption{Cinco sementes}\end{subfigure}\hfill
+\begin{subfigure}{0.49\textwidth}\includegraphics[width=\textwidth]{fig7_taxa_mutacao.png}\caption{Três taxas de mutação}\end{subfigure}
+\caption{Repetibilidade e efeito da mutação.}\label{fig:rep}
+\end{figure}
+
+\section{Análise crítica}
+
+\subsection{O problema está bem definido?}
+
+O enunciado permite montar e verificar uma solução, mas tem pontos em aberto que mudam o resultado.
+
+\begin{itemize}
+  \item \textbf{Valores divergentes.} O total da TAB\_TV aparece como 34.480, mas a soma correta é
+  33.480. A demanda é citada como 300 mil, 250 mil e 242 mil passageiros; usamos a TAB\_OD, que soma
+  242.000. As decolagens vão até as 21:00 em um trecho e até as 22~h em outro; usamos 21:00 como
+  última partida.
+  \item \textbf{O dia não se repete.} Nada exige que as aeronaves terminem o dia onde o dia seguinte
+  começa. Para repetir o nosso plano, 37 aeronaves teriam de ser deslocadas durante a noite.
+  \item \textbf{Só a partida tem limite.} Um voo longo que sai às 21:00 pousa de madrugada. No nosso
+  plano, 34 aeronaves pousam à 01:00 ou às 02:00.
+  \item \textbf{Faltam restrições reais}, como capacidade dos aeroportos, tripulação, manutenção e
+  custo. Como o passageiro aceita qualquer horário, um plano que concentra voos em horas ruins não
+  perde nota.
+  \item \textbf{A frota é folgada.} Levar todos em voo direto exige no mínimo 1.255 voos e 3.430~h de
+  voo, ou 8,6~h por aeronave. Nosso plano voa 11,1~h por aeronave. Com essa folga, atender todos é
+  relativamente fácil, e a dificuldade passa a ser atender bem, com poucas conexões e poucos voos
+  vazios.
+\end{itemize}
+
+\subsection{O método cumpre seu propósito?}
+
+Sim para o objetivo principal, que é atender todos em pouco tempo. O tempo total de viagem está só
+0,5\% acima do mínimo possível, que seria todos em voo direto. Para saber se o mérito é do AG ou da
+inicialização guiada, comparamos variantes (Tabela~\ref{tab:abl}).
+
+\begin{table}[H]
+\centering\small
+\caption{Comparação com variantes (semente 0, uma execução de cada).}\label{tab:abl}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Variante & $F$ & Atendidos & Com conexão & Voos \\
+\midrule
+Busca aleatória guiada, 1.426 planos & 0,9818 & 241.700 & --- & 1.638 \\
+AG sem mutação & 0,9852 & 242.000 & 4.500 & 1.637 \\
+AG sem cruzamento & 0,9859 & 242.000 & 4.300 & 1.640 \\
+\textbf{AG completo, 50 gerações} & \textbf{0,9869} & \textbf{242.000} & \textbf{2.000} & \textbf{1.619} \\
+AG completo, 300 gerações & 0,9892 & 242.000 & 600 & 1.540 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{itemize}
+  \item A busca aleatória avalia o mesmo número de planos que o AG (1.426) e fica abaixo dele, sem
+  atender todos. A evolução contribui, embora o sorteio guiado já comece perto do fim: 0,9783 no
+  melhor plano inicial.
+  \item Tirar o cruzamento ou a mutação piora o resultado. Os dois operadores são úteis.
+  \item Com 300 gerações o plano ainda melhora. As 50 gerações dão uma boa solução em segundos, mas
+  \textbf{não o ótimo}.
+  \item A alocação gulosa não garante o melhor embarque possível para um dado plano. Uma formulação
+  exata, como fluxo em rede, poderia medir essa distância.
+\end{itemize}
+
+\subsection{O fitness ordena bem as soluções?}\label{sec:fitness}
+
+\textbf{O que funciona.} O atendimento domina: cancelar um voo para aumentar a ocupação só compensa se
+ele levar menos de sete passageiros sem alternativa. Como a seleção por torneio usa apenas a ordem
+dos indivíduos, a proximidade entre os valores de $F$ não atrapalha.
+
+\textbf{O que é frágil.}
+
+\begin{itemize}
+  \item \textbf{O atendimento satura.} Quando $S$ chega a 1, só 20\% do fitness ainda distingue os
+  planos. Por isso a curva parece plana, embora os passageiros com conexão caiam mais de quatro vezes.
+  \item \textbf{$T$ olha só para quem viajou.} Deixar para trás um passageiro de viagem ruim aumenta
+  $T$. O peso de $S$ compensa isso, mas a definição depende dessa proteção. A geração 8 mostra o
+  efeito: um plano com 241.800 atendidos superou, por pouco, um com 242.000, porque tinha menos
+  conexões.
+  \item \textbf{$O$ conta embarques, não pessoas.} Quem faz conexão ocupa dois assentos e aumenta a
+  ocupação. Com os pesos atuais a perda em $T$ é maior, mas um peso maior para $O$ poderia premiar
+  conexões desnecessárias.
+  \item \textbf{Os pesos são uma escolha nossa}, não calibrada. Uma comparação em etapas (primeiro
+  $S$, depois $T$, depois $O$) evitaria os pesos e o caso da geração 8.
+\end{itemize}
+
+\subsection{Os 353 voos vazios}
+
+Esse é o principal ponto fraco do plano. Um voo vazio pode ser útil quando leva a aeronave até onde há
+passageiros. Porém, \textbf{298 dos 353 estão no fim do dia da aeronave} e não servem a nenhum voo
+seguinte. A causa está no método: tanto a geração das rotas quanto o reparo preenchem o dia até as
+21:00, haja ou não demanda, e o peso de 5\% da ocupação corrige isso devagar.
+
+Cortar esses 298 voos do plano final mantém todos os passageiros nos mesmos tempos e não cria
+violações (Tabela~\ref{tab:corte}). O custo é um desequilíbrio maior no pernoite, de 37 para 47
+aeronaves. Esse corte é uma análise posterior, e os resultados deste relatório são os do AG sem ele.
+
+\begin{table}[H]
+\centering\small
+\caption{Efeito de cortar os voos vazios do fim do dia.}\label{tab:corte}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+ & Plano do AG & Após o corte \\
+\midrule
+Passageiros atendidos & 242.000 & 242.000 \\
+Tempo médio de viagem & 164 min & 164 min \\
+Voos & 1.619 & 1.321 \\
+Horas de voo da frota & 4.458 h & 3.562 h \\
+Ocupação & 75,4\% & 92,4\% \\
+Fitness $F$ & 0,9869 & 0,9954 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Uso de inteligência artificial}
+
+Foi usado o Claude, da Anthropic, principalmente pelo Claude Code, que lê e edita os arquivos do
+projeto e executa programas. O trabalho seguiu etapas: modelo do problema, alocação de passageiros,
+cromossomo, fitness e seleção, operadores e ciclo, experimentos. Em cada uma, a IA propôs e escreveu o
+código, os testes e a documentação. Ela também executou os experimentos, gerou as figuras e redigiu
+este relatório a partir do enunciado, do código e dos resultados.
+
+Para não depender da palavra da IA, o projeto tem 151 testes automáticos e a verificação de
+consistência do plano final. Os números citados aqui saem de programas que podem ser executados de
+novo (\cod{experiments/}).
+
+\section{Conclusão}
+
+Separar o problema em duas partes funcionou bem: o AG escolhe as rotas e uma heurística embarca os
+passageiros. A representação por instruções garante planos viáveis e simplifica o cruzamento e a
+mutação. O resultado atende os 242.000 passageiros, 99,2\% deles em voo direto, com 400 aeronaves.
+
+Os próximos passos mais úteis são deixar de preencher o fim do dia com voos sem demanda, exigir que a
+frota termine o dia equilibrada entre os aeroportos e comparar os planos em etapas, no lugar da soma
+ponderada.
+
+\paragraph{Código.} O programa completo está no Anexo~\ref{sec:codigo} e no repositório
+\url{\repo}. Para executar, com Python 3.11 ou mais novo:
+
+\begin{lstlisting}[language=bash,numbers=none]
+python -m pip install -e .
+python -m flight_planning --population 30 --generations 50 --pc 0.9 --pm 0.01 --seed 0
+\end{lstlisting}
+
+\clearpage
+\appendix
+\section{Código-fonte}\label{sec:codigo}
+
+Módulos do pacote \cod{flight\_planning}, na ordem em que um usa o outro. Os testes e os programas dos
+experimentos acompanham o código no repositório.
+
+\newcommand{\modulo}[1]{\subsection*{\texttt{\detokenize{#1}}}\lstinputlisting{../src/flight_planning/#1}}
+\modulo{config.py}
+\modulo{network.py}
+\modulo{space_time.py}
+\modulo{entities.py}
+\modulo{plan.py}
+\modulo{allocation.py}
+\modulo{chromosome.py}
+\modulo{population.py}
+\modulo{fitness.py}
+\modulo{selection.py}
+\modulo{operators.py}
+\modulo{ga.py}
+\modulo{__main__.py}
+
+\end{document}
