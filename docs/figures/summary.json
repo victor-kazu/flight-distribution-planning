@@ -1,0 +1,40 @@
+{
+  "parameters": {
+    "population": 30,
+    "generations": 50,
+    "pc": 0.9,
+    "pm": 0.01,
+    "seed": 0
+  },
+  "initial_best_fitness": 0.97828254026963,
+  "final_best_fitness": 0.9869295056073866,
+  "service": 1.0,
+  "time_efficiency": 0.9950128457004684,
+  "occupancy": 0.7535515750463249,
+  "served": 242000,
+  "unserved": 0,
+  "flights": 1619,
+  "aircraft_used": 400,
+  "flight_hours_total": 4458.0,
+  "flight_hours_mean_per_aircraft": 11.145,
+  "mean_travel_time_min": 164.05785123966942,
+  "passengers_by_connections": {
+    "0": 240000,
+    "1": 2000
+  },
+  "runtime_s": 54.42863262200001,
+  "consistency": {
+    "plan_violations": 0,
+    "allocation_violations": 0,
+    "route_continuity_breaks": 0,
+    "flights_over_capacity": 0,
+    "aircraft_used": 400,
+    "fleet_size": 400,
+    "demand": 242000,
+    "served": 242000,
+    "unserved": 0,
+    "served_plus_unserved_equals_demand": 1
+  },
+  "seeds_final_best_mean": 0.9868454638586472,
+  "seeds_final_best_stdev": 0.00021010232769080815
+}

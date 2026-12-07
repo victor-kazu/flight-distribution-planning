@@ -241,6 +241,35 @@ python -m flight_planning --population 30 --generations 50 --pc 0.9 --pm 0.01 --
 | `elite_count` | 2 | best individuals kept unchanged |
 | `tournament_size` (`k`) | 3 | contestants per tournament |
 
+## Experiments
+
+`experiments/run_experiments.py` runs the GA with the chosen parameters (population 30,
+50 generations, pc 0.9, pm 0.01), checks the best plan and draws the figures used in the
+slides and the report (labels in Portuguese). Five seeds and two other mutation rates run in
+parallel worker processes.
+
+```bash
+pip install matplotlib
+python experiments/run_experiments.py   # writes figures and tables to results/
+```
+
+Results of the run committed in [`docs/figures/`](docs/figures):
+
+| Metric (seed 0) | Value |
+|---|---|
+| Best fitness F, generation 0 -> 50 | 0.9783 -> 0.9869 |
+| Passengers served | 242,000 of 242,000 (240,000 direct, 2,000 with 1 connection) |
+| Flights / aircraft used | 1,619 / 400 |
+| Mean passenger trip | 164 min |
+| Seat occupancy | 75.4% (1,174 full flights, 353 empty repositioning flights) |
+| Flight time per aircraft | 11.1 h on average, 4,458 h in total |
+| Consistency checks | 0 violations (routes, turnaround, connections, capacity, demand) |
+
+Across seeds 0-4 the final F is 0.9868 +/- 0.0002 and every run serves all passengers. With
+seed 0, pm = 0.001 / 0.01 / 0.05 end at F = 0.9871 / 0.9869 / 0.9863.
+
+![Convergence](docs/figures/fig1_convergencia.png)
+
 ## Project layout
 
 ```text
