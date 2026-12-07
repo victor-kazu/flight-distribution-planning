@@ -197,8 +197,49 @@ fitness values are), its pressure is tuned with one integer, and it needs no glo
 normalisation. All strategies expose `probabilities()`, so they can be compared in the
 experiments.
 
-> 🚧 Crossover, mutation and the evolutionary loop will be described here as they are
-> implemented.
+### Crossover and mutation
+
+Both operators work on whole genes, and a gene is the full day of one aircraft, so every child
+is a feasible plan without penalties:
+
+- **`UniformCrossover`** (default): for each aircraft, child 1 takes the route of parent A or
+  B by a coin flip and child 2 takes the other one. Routes are never cut in the middle, so
+  they stay continuous in space and time. `OnePointCrossover` (cut the list of aircraft at
+  one index and swap the tails) is also available.
+- **`Mutation`**: each route of a child is mutated with probability `pm` (default 0.01, about
+  four of 400 aircraft per child) by one of four local changes, chosen at random:
+  `change_destination` (one leg goes to another airport, drawn by demand),
+  `shift_wait` (one leg departs an hour earlier or later), `regrow_tail` (keep the morning,
+  redraw the rest of the day) and `change_start` (new overnight airport, new day).
+  After the change, **`repair`** drops the legs that are no longer flown (introns) and fills
+  the end of the day with new legs, so a mutated aircraft does not stand idle.
+
+### Evolutionary loop
+
+`GeneticAlgorithm` runs a **generational GA with elitism**: score the population, copy the
+`elite_count` best individuals, then fill the next generation with children made by
+tournament selection, crossover (probability `pc`) and mutation (`pm`). It stops after
+`generations` or when the best fitness has not improved for `patience` generations, and
+records the best, mean and worst fitness of every generation.
+
+```bash
+python -m flight_planning --population 30 --generations 50 --pc 0.9 --pm 0.01 --seed 0
+# gen   0  best=0.97828  mean=0.90891  worst=0.83122  served=240,900  (0.5s)
+# gen  10  best=0.98317  mean=0.98033  worst=0.97488  served=242,000  (3.6s)
+# gen  50  best=0.98693  mean=0.98659  worst=0.98602  served=242,000  (12.1s)
+#
+# Best plan after 50 generations:
+# F=0.9869 (S=100.00%, T=99.50%, O=75.36%) served=242,000 flights=1,619 mean trip=164 min
+```
+
+| Parameter | Default | Meaning |
+| --- | ---: | --- |
+| `population_size` | 30 | individuals per generation |
+| `generations` | 50 | most generations |
+| `crossover_rate` (`pc`) | 0.9 | chance a pair of parents is recombined |
+| `mutation_rate` (`pm`) | 0.01 | chance each aircraft route of a child is mutated |
+| `elite_count` | 2 | best individuals kept unchanged |
+| `tournament_size` (`k`) | 3 | contestants per tournament |
 
 ## Project layout
 
